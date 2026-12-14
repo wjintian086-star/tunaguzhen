@@ -1,60 +1,106 @@
 #!/usr/bin/env python3
-"""JEV QLoRA 训练（CUDA 8GB 可跑 4B）"""
-import argparse, json, os, random
+"""JEV QLoRA 训练（CUDA 8GB 可跑 4B）。
+
+- 只用 split=="train" 的行；dev 集做验证与早停
+- 标签统一为三档（好/一般/差），见 eval/mapping.py
+- 严格截断（先截答案再截 prompt），序列长度有断言
+- 全量固定随机种子
+"""
+import argparse
+import json
+import os
+import random
+
+import numpy as np
 import torch
 from datasets import Dataset
-from transformers import (AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig,
-                          TrainingArguments, Trainer, DataCollatorForSeq2Seq)
 from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+from transformers import (AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig,
+                          DataCollatorForSeq2Seq, Trainer, TrainingArguments,
+                          set_seed)
 
-SYSTEM = open(os.path.join(os.path.dirname(__file__), "SYSTEM_PROMPT.txt"),
-              encoding="utf-8").read().strip()
+HERE = os.path.dirname(os.path.abspath(__file__))
+SYSTEM = open(os.path.join(HERE, "SYSTEM_PROMPT.txt"), encoding="utf-8").read().strip()
+SECTION3 = {"优秀": "好", "良好": "一般", "及格": "一般", "不合格": "差", "恶劣": "差", "一般": "一般"}
 
 
 def load(path):
-    return [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
+    rows = [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
+    if not rows:
+        raise SystemExit(f"数据为空: {path}")
+    return rows
+
+
+def grade3(row):
+    g = row.get("grade3")
+    if g:
+        return g
+    if row["grade"] not in SECTION3:
+        raise SystemExit(f"id={row.get('id')} 未知标签 {row['grade']!r}")
+    return SECTION3[row["grade"]]
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="Qwen/Qwen3-4B")
-    ap.add_argument("--data", default="jev-dataset.jsonl")
+    ap.add_argument("--data", default="data/jev-210-split.jsonl")
     ap.add_argument("--out", default="./jev-lora")
     ap.add_argument("--epochs", type=float, default=3)
     ap.add_argument("--maxlen", type=int, default=512)
     ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--trust-remote-code", action="store_true",
+                    help="显式开启才能加载自定义 modeling 代码（默认关闭）")
     a = ap.parse_args()
 
-    tok = AutoTokenizer.from_pretrained(a.model, trust_remote_code=True)
+    if not os.path.exists(a.data):
+        raise SystemExit(f"数据文件不存在: {a.data}")
+    set_seed(a.seed)
+    random.seed(a.seed)
+    np.random.seed(a.seed)
+
+    trust = a.trust_remote_code
+    tok = AutoTokenizer.from_pretrained(a.model, trust_remote_code=trust)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
 
     rows = load(a.data)
-    random.seed(42)
-    random.shuffle(rows)
+    train_rows = [r for r in rows if r.get("split") == "train"]
+    dev_rows = [r for r in rows if r.get("split") == "dev"]
+    if not train_rows:
+        raise SystemExit("没有 split=='train' 的行；拒绝全量训练（会泄露测试集）")
+    if not dev_rows:
+        print("警告：没有 dev 集，将不启用早停", flush=True)
 
     def fmt(r):
         prompt = tok.apply_chat_template(
             [{"role": "system", "content": SYSTEM},
              {"role": "user", "content": r["input"]}],
             tokenize=False, add_generation_prompt=True)
-        ans = json.dumps({"grade": r["grade"], "reason": r["reason"]},
+        ans = json.dumps({"grade": grade3(r), "reason": r["reason"]},
                          ensure_ascii=False, separators=(",", ":"))
         p = tok(prompt, add_special_tokens=False)["input_ids"]
         q = tok(ans + tok.eos_token, add_special_tokens=False)["input_ids"]
+        if len(q) >= a.maxlen:
+            q = q[: a.maxlen - 1]
         if len(p) + len(q) > a.maxlen:
-            p = p[-(a.maxlen - len(q)):]
-        return {"input_ids": p + q, "labels": [-100] * len(p) + q,
-                "attention_mask": [1] * (len(p) + len(q))}
+            keep = a.maxlen - len(q)
+            p = p[-keep:] if keep > 0 else []
+        ids = p + q
+        assert len(ids) <= a.maxlen, f"id={r.get('id')} 超长 {len(ids)} > {a.maxlen}"
+        return {"input_ids": ids, "labels": [-100] * len(p) + q,
+                "attention_mask": [1] * len(ids)}
 
-    ds = Dataset.from_list([fmt(r) for r in rows])
+    ds_train = Dataset.from_list([fmt(r) for r in train_rows])
+    ds_dev = Dataset.from_list([fmt(r) for r in dev_rows]) if dev_rows else None
 
     bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
                              bnb_4bit_compute_dtype=torch.bfloat16,
                              bnb_4bit_use_double_quant=True)
     model = AutoModelForCausalLM.from_pretrained(
         a.model, quantization_config=bnb, device_map="auto",
-        trust_remote_code=True)
+        trust_remote_code=trust)
+    model.config.pad_token_id = tok.pad_token_id
     model = prepare_model_for_kbit_training(model)
     cfg = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, bias="none",
                      task_type="CAUSAL_LM",
@@ -62,18 +108,26 @@ def main():
     model = get_peft_model(model, cfg)
     model.print_trainable_parameters()
 
+    bf16 = bool(torch.cuda.is_available() and torch.cuda.is_bf16_supported())
     args = TrainingArguments(
         output_dir="./ckpt", num_train_epochs=a.epochs,
         per_device_train_batch_size=1, gradient_accumulation_steps=8,
         learning_rate=a.lr, warmup_ratio=0.05, lr_scheduler_type="cosine",
         logging_steps=5, save_strategy="epoch", save_total_limit=2,
-        bf16=True, optim="paged_adamw_8bit", report_to="none",
-        gradient_checkpointing=True, remove_unused_columns=False)
+        bf16=bf16, fp16=not bf16,
+        optim="paged_adamw_8bit", report_to="none",
+        gradient_checkpointing=True, remove_unused_columns=False,
+        seed=a.seed,
+        eval_strategy="epoch" if ds_dev is not None else "no",
+        load_best_model_at_end=ds_dev is not None,
+        metric_for_best_model="eval_loss" if ds_dev is not None else None,
+        greater_is_better=False)
 
     coll = DataCollatorForSeq2Seq(tok, padding=True, label_pad_token_id=-100)
-    Trainer(model=model, args=args, train_dataset=ds,
-            data_collator=coll).train()
-    model.save_pretrained(a.out)
+    trainer = Trainer(model=model, args=args, train_dataset=ds_train,
+                      eval_dataset=ds_dev, data_collator=coll)
+    trainer.train()
+    trainer.save_model(a.out)
     tok.save_pretrained(a.out)
     print("saved", a.out)
 
