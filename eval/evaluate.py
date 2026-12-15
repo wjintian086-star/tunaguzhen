@@ -5,15 +5,18 @@
   python eval/evaluate.py --data data/jev-210-split.jsonl --preds data/predictions-150.json
   python eval/evaluate.py --data ... --preds ... --split dev --scheme 3
 """
-import argparse, json, os, sys
+import argparse
+import json
+import os
+import sys
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mapping import to3, to3_from_row, LABELS3  # noqa: E402
+from mapping import LABELS3, to3, to3_from_row  # noqa: E402
 
 
 def load_data(path):
-    rows = [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
+    rows = [json.loads(line) for line in open(path, encoding="utf-8") if line.strip()]
     idx = {}
     for r in rows:
         if r["id"] in idx:
