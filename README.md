@@ -72,6 +72,8 @@ python train/train_qlora.py --data data/jev-210-split.jsonl --model Qwen/Qwen3-4
 | `data/` | 210 条数据、带 split 版本、150 条预测结果 |
 | `eval/` | `mapping.py` + `evaluate.py`（可复算） |
 | `tests/` | 数据校验 + 评测口径单测 |
+| `tools/split_data.py` | 分层划分脚本（只用于全新未调过提示词的数据） |
+| `.github/workflows/ci.yml` | CI：pytest + ruff |
 | `train/` | QLoRA 训练/合并脚本 |
 | `weights/` | Qwen3-0.6B LoRA 适配器 |
 | `results/baseline.md` | 三版提示词对比与取 |
