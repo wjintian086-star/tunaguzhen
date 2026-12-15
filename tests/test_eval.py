@@ -1,4 +1,7 @@
-import json, os, subprocess, sys
+import json
+import os
+import subprocess
+import sys
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 
