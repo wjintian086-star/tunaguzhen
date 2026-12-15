@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-import argparse, torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
+import argparse
+
+import torch
 from peft import PeftModel
+from transformers import AutoModelForCausalLM, AutoTokenizer
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--model", default="Qwen/Qwen3-4B")
