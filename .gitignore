@@ -5,3 +5,4 @@ __pycache__/
 ckpt/
 *.gguf
 *.safetensors.part
+.ruff_cache/
