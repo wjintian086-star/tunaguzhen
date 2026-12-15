@@ -15,17 +15,22 @@ import numpy as np
 import torch
 from datasets import Dataset
 from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
-from transformers import (AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig,
-                          DataCollatorForSeq2Seq, Trainer, TrainingArguments,
-                          set_seed)
+from transformers import (
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    BitsAndBytesConfig,
+    DataCollatorForSeq2Seq,
+    Trainer,
+    TrainingArguments,
+    set_seed,
+)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SYSTEM = open(os.path.join(HERE, "SYSTEM_PROMPT.txt"), encoding="utf-8").read().strip()
 SECTION3 = {"优秀": "好", "良好": "一般", "及格": "一般", "不合格": "差", "恶劣": "差", "一般": "一般"}
 
 
 def load(path):
-    rows = [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
+    rows = [json.loads(line) for line in open(path, encoding="utf-8") if line.strip()]
     if not rows:
         raise SystemExit(f"数据为空: {path}")
     return rows
@@ -43,7 +48,9 @@ def grade3(row):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="Qwen/Qwen3-4B")
+    ap.add_argument("--revision", default=None, help="锁定模型 revision，防上游漂移")
     ap.add_argument("--data", default="data/jev-210-split.jsonl")
+    ap.add_argument("--system-prompt", default=os.path.join(HERE, "SYSTEM_PROMPT.txt"))
     ap.add_argument("--out", default="./jev-lora")
     ap.add_argument("--epochs", type=float, default=3)
     ap.add_argument("--maxlen", type=int, default=512)
@@ -51,6 +58,8 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--trust-remote-code", action="store_true",
                     help="显式开启才能加载自定义 modeling 代码（默认关闭）")
+    ap.add_argument("--no-eval", action="store_true",
+                    help="没有 dev 集时临时跳过早停（不建议）")
     a = ap.parse_args()
 
     if not os.path.exists(a.data):
@@ -60,7 +69,9 @@ def main():
     np.random.seed(a.seed)
 
     trust = a.trust_remote_code
-    tok = AutoTokenizer.from_pretrained(a.model, trust_remote_code=trust)
+    system = open(a.system_prompt, encoding="utf-8").read().strip()
+    tok = AutoTokenizer.from_pretrained(
+        a.model, revision=a.revision, trust_remote_code=trust)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
 
@@ -69,12 +80,12 @@ def main():
     dev_rows = [r for r in rows if r.get("split") == "dev"]
     if not train_rows:
         raise SystemExit("没有 split=='train' 的行；拒绝全量训练（会泄露测试集）")
-    if not dev_rows:
-        print("警告：没有 dev 集，将不启用早停", flush=True)
+    if not dev_rows and not a.no_eval:
+        raise SystemExit("没有 split=dev 的样本；无法早停（--no-eval 可临时跳过）")
 
     def fmt(r):
         prompt = tok.apply_chat_template(
-            [{"role": "system", "content": SYSTEM},
+            [{"role": "system", "content": system},
              {"role": "user", "content": r["input"]}],
             tokenize=False, add_generation_prompt=True)
         ans = json.dumps({"grade": grade3(r), "reason": r["reason"]},
@@ -98,8 +109,8 @@ def main():
                              bnb_4bit_compute_dtype=torch.bfloat16,
                              bnb_4bit_use_double_quant=True)
     model = AutoModelForCausalLM.from_pretrained(
-        a.model, quantization_config=bnb, device_map="auto",
-        trust_remote_code=trust)
+        a.model, revision=a.revision, quantization_config=bnb,
+        device_map="auto", trust_remote_code=trust)
     model.config.pad_token_id = tok.pad_token_id
     model = prepare_model_for_kbit_training(model)
     cfg = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, bias="none",
@@ -109,16 +120,20 @@ def main():
     model.print_trainable_parameters()
 
     bf16 = bool(torch.cuda.is_available() and torch.cuda.is_bf16_supported())
+    import inspect
+    ta_sig = inspect.signature(TrainingArguments.__init__).parameters
+    eval_key = "eval_strategy" if "eval_strategy" in ta_sig else "evaluation_strategy"
+    extra = {eval_key: "epoch" if ds_dev is not None else "no"}
     args = TrainingArguments(
         output_dir="./ckpt", num_train_epochs=a.epochs,
         per_device_train_batch_size=1, gradient_accumulation_steps=8,
         learning_rate=a.lr, warmup_ratio=0.05, lr_scheduler_type="cosine",
         logging_steps=5, save_strategy="epoch", save_total_limit=2,
-        bf16=bf16, fp16=not bf16,
+        bf16=bf16, fp16=(not bf16 and torch.cuda.is_available()),
         optim="paged_adamw_8bit", report_to="none",
         gradient_checkpointing=True, remove_unused_columns=False,
         seed=a.seed,
-        eval_strategy="epoch" if ds_dev is not None else "no",
+        **extra,
         load_best_model_at_end=ds_dev is not None,
         metric_for_best_model="eval_loss" if ds_dev is not None else None,
         greater_is_better=False)
