@@ -47,4 +47,4 @@ python eval/evaluate.py --data data/jev-210-split.jsonl --preds data/predictions
 
 1. blind_test 已封存 120 条；解封后只用于最终一次评测
 2. train 已扩充到三档各 120 条（共 360）；如需继续，可再补硬负例到 600–1000
-3. PC 端 4B QLoRA（脚本已修：split 隔离 / 截断 / 早停 / 固定种子 / 安全加载），尚未在带 GPU 环境执行
+3. 4B QLoRA 已在带 GPU 环境训练完成，最佳 v3w dev 109/150 = 72.7%；adapter 留在本地机器，未入库；后续优先补边界对比样本并跑数据量—准确率曲线（详见 `NEXT_STEPS.md`）

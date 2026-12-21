@@ -83,7 +83,7 @@ python train/train_qlora.py --data data/jev-210-split.jsonl --model Qwen/Qwen3-4
 | `prompts/system-3tier.txt` | 正式三档提示词（v1） |
 | `prompts/experimental/` | v2/v3 实验版（结果更差，留存备查） |
 | `prompts/deprecated/` | 已弃用的 GBNF 语法（引用自由文本，速度会慢 10 倍） |
-| `data/` | 210 条数据、带 split 版本、150 条预测结果 |
+| `data/` | 630 条最终划分（train/dev/blind_test）、盲测封存副本、扩充留档与各版 dev 预测结果 |
 | `eval/` | `mapping.py` + `evaluate.py`（可复算） |
 | `tests/` | 数据校验 + 评测口径单测 |
 | `tools/split_data.py` | 分层划分脚本（只用于全新未调过提示词的数据） |
