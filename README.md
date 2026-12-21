@@ -40,17 +40,14 @@
 
 ## 数据划分
 
-| split | 数量 | 好 / 一般 / 差 | 说明 |
-|---|---|---|---|
-| train | 360 | 120 / 120 / 120 | 训练集，三档均衡，含硬负例 |
-| dev | 150 | 30 / 47 / 73 | 五档基准，已参与提示词迭代，不能当测试集 |
-| blind_test | 120 | 24 / 48 / 48 | 封存盲测集，未参与迭代，解封后只评测一次 |
+| split | 数量 | 说明 |
+|---|---|---|
+| train | 60 | 全部是「一般」边界样本 |
+| dev | 150 | 五档基准，已参与提示词迭代 |
+| blind_test | 0 | 待造、封存，只解封一次 |
 
-`data/jev-210-split.jsonl` 是带 `split` 和 `grade3` 字段的最终版本（630 条；文件名沿用旧名以兼容脚本）；
-`data/jev-210.jsonl` 是原始标签版本；
-`data/jev-blind-test-120.jsonl` 是盲测集的独立封存副本；
-`data/jev-train-good-diverse-20.jsonl` 是并入 train 的 20 条多样化好样本；
-`data/jev-train-expansion-300.jsonl`、`data/jev-split-after-train-expansion.jsonl`、`data/jev-general-60.jsonl` 是训练扩充过程留档。
+`data/jev-210-split.jsonl` 是带 `split` 和 `grade3` 字段的版本；
+`data/jev-210.jsonl` 是原始标签版本。
 
 ## 权重
 
@@ -72,14 +69,15 @@ python train/train_qlora.py --data data/jev-210-split.jsonl --model Qwen/Qwen3-4
 | `prompts/system-3tier.txt` | 正式三档提示词（v1） |
 | `prompts/experimental/` | v2/v3 实验版（结果更差，留存备查） |
 | `prompts/deprecated/` | 已弃用的 GBNF 语法（引用自由文本，速度会慢 10 倍） |
-| `data/` | 630 条最终划分（train/dev/blind_test）、盲测封存副本、扩充留档与 150 条预测结果 |
+| `data/` | 210 条数据、带 split 版本、150 条预测结果 |
 | `eval/` | `mapping.py` + `evaluate.py`（可复算） |
 | `tests/` | 数据校验 + 评测口径单测 |
 | `tools/split_data.py` | 分层划分脚本（只用于全新未调过提示词的数据） |
 | `.github/workflows/ci.yml` | CI：pytest + ruff |
 | `train/` | QLoRA 训练/合并脚本 |
 | `weights/` | Qwen3-0.6B LoRA 适配器 |
-| `results/baseline.md` | 三版提示词对比与取 |
+| `results/baseline.md` | 三版提示词对比与取舍 |
+| `EXPERIENCE.md` | 全部实验记录、失败方案与踩坑 |
 
 ## 三版提示词为什么都停在 70% 附近
 
