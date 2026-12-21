@@ -55,6 +55,9 @@ def main():
     ap.add_argument("--epochs", type=float, default=3)
     ap.add_argument("--maxlen", type=int, default=512)
     ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--lora-r", type=int, default=16)
+    ap.add_argument("--lora-targets", choices=["qkvo", "all"], default="qkvo",
+                    help="qkvo=只训注意力投影；all=再加 MLP 的 gate/up/down")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--trust-remote-code", action="store_true",
                     help="显式开启才能加载自定义 modeling 代码（默认关闭）")
@@ -87,7 +90,8 @@ def main():
         prompt = tok.apply_chat_template(
             [{"role": "system", "content": system},
              {"role": "user", "content": r["input"]}],
-            tokenize=False, add_generation_prompt=True)
+            tokenize=False, add_generation_prompt=True,
+            enable_thinking=False)
         ans = json.dumps({"grade": grade3(r), "reason": r["reason"]},
                          ensure_ascii=False, separators=(",", ":"))
         p = tok(prompt, add_special_tokens=False)["input_ids"]
@@ -113,9 +117,13 @@ def main():
         device_map="auto", trust_remote_code=trust)
     model.config.pad_token_id = tok.pad_token_id
     model = prepare_model_for_kbit_training(model)
-    cfg = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, bias="none",
-                     task_type="CAUSAL_LM",
-                     target_modules=["q_proj", "k_proj", "v_proj", "o_proj"])
+    targets = {
+        "qkvo": ["q_proj", "k_proj", "v_proj", "o_proj"],
+        "all": ["q_proj", "k_proj", "v_proj", "o_proj",
+                "gate_proj", "up_proj", "down_proj"],
+    }[a.lora_targets]
+    cfg = LoraConfig(r=a.lora_r, lora_alpha=a.lora_r * 2, lora_dropout=0.05,
+                     bias="none", task_type="CAUSAL_LM", target_modules=targets)
     model = get_peft_model(model, cfg)
     model.print_trainable_parameters()
 
