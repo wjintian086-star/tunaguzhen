@@ -23,14 +23,15 @@ ROOT = os.path.dirname(HERE)
 
 
 def parse_grade(text):
-    """从模型输出里抠出 grade，抠不到返回 None"""
+    """从模型输出里抠出 grade（三档或五档都认），抠不到返回 None"""
+    ok = ("优秀", "良好", "及格", "不合格", "恶劣", "好", "一般", "差")
     m = re.search(r'"grade"\s*:\s*"([^"]+)"', text)
     if m:
         g = m.group(1).strip()
-        if g in ("好", "一般", "差"):
+        if g in ok:
             return g
-    # 兜底：裸词
-    for g in ("好", "一般", "差"):
+    # 兜底：裸词（先长后短，避免「不合格」被「差」类误伤）
+    for g in ok:
         if text.strip().startswith(g):
             return g
     return None
