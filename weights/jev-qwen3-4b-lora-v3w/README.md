@@ -7,19 +7,20 @@
 - 训练：train 360，代价敏感加权 **好/差 ×1.5、一般 ×0.5**，lr 5e-5，3 epoch 取第 1 轮（早停）
 - 成绩：dev 109/150 = 72.7% ｜ **blind_test 109/120 = 90.8%**（好 96% / 一般 92% / 差 88%）
 
-## 为什么是 4 个分片
+## 为什么是 12 个分片
 
-`adapter_model.safetensors` 是 264,308,896 字节（fp32），超过 GitHub 单文件 100 MB 上限，
-所以切成 4 块（每块 66,077,224 字节）。下载后合并即可：
+`adapter_model.safetensors` 是 264,308,896 字节（fp32）。GitHub Contents API 单文件实际上限约 25 MB
+（超过 100 MB 更不行），所以切成 **12 块**：part01–part11 各 22,025,742 字节，part12 为 22,025,734 字节。
+下载后合并即可：
 
 **Windows (cmd)**
 ```
-copy /b adapter_model.safetensors.part01+adapter_model.safetensors.part02+adapter_model.safetensors.part03+adapter_model.safetensors.part04 adapter_model.safetensors
+copy /b adapter_model.safetensors.part01+adapter_model.safetensors.part02+adapter_model.safetensors.part03+adapter_model.safetensors.part04+adapter_model.safetensors.part05+adapter_model.safetensors.part06+adapter_model.safetensors.part07+adapter_model.safetensors.part08+adapter_model.safetensors.part09+adapter_model.safetensors.part10+adapter_model.safetensors.part11+adapter_model.safetensors.part12 adapter_model.safetensors
 ```
 
 **Linux / macOS / Git Bash**
 ```
-cat adapter_model.safetensors.part0* > adapter_model.safetensors
+cat adapter_model.safetensors.part* > adapter_model.safetensors
 ```
 
 合并后校验：
