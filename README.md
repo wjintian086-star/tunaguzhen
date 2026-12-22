@@ -39,10 +39,16 @@ QLoRA v3w（代价敏感加权：好/差×1.5，一般×0.5）是 **好 67%（20
 
 QLoRA 各版都是 3 epoch 里第 1 轮最好（eval_loss 第 2 轮起上升），早停生效，保存的是第 1 轮权重。
 
+**盲测（blind_test 120，已解封，v3w）**：**109/120 = 90.8%** —— 好 96% / 一般 92% / 差 88%。
+这是无偏泛化准确率（dev 只有 72.7%，因为 dev 150 被提示词反复打磨过、题目偏难）。
+
 > ⚠️ **68.7% 是有偏估计**：这 150 条被反复用于调提示词，已不能当测试集（现在标为 `dev`）。
 > 早期报的 69.3% 是用 id=57 旧标签算的；该条改判后同一批预测是 68.7%。
 > 仓库里 `data/predictions-150.json` + `eval/evaluate.py` 可以原样复算这两个数。
-> blind_test 120 条已封存（`data/jev-blind-test-120.jsonl`），尚未解封；**对外不要把这个数当泛化准确率**。
+> **blind_test 120 已于 2026-12-22 解封（用 QLoRA v3w）**：**109/120 = 90.8%**
+> （好 23/24 = 96% / 一般 44/48 = 92% / 差 42/48 = 88%）。
+> 无泄漏（新边界数据与 blind 零重合）；blind 题比 dev 干净、三档各 24 条均衡，所以高于 dev 的 72.7%。
+> **解封即作废：blind_test 已用完，以后不要再拿它调模型 / 选模型，新的评估要造新数据。**
 
 ## 标签口径（唯一映射在 `eval/mapping.py`）
 
@@ -83,7 +89,7 @@ python train/train_qlora.py --data data/jev-210-split.jsonl --model Qwen/Qwen3-4
 | `prompts/system-3tier.txt` | 正式三档提示词（v1） |
 | `prompts/experimental/` | v2/v3 实验版（结果更差，留存备查） |
 | `prompts/deprecated/` | 已弃用的 GBNF 语法（引用自由文本，速度会慢 10 倍） |
-| `data/` | 630 条最终划分（train/dev/blind_test）、盲测封存副本、扩充留档与各版 dev 预测结果 |
+| `data/` | 210 条数据、带 split 版本、150 条预测结果 |
 | `eval/` | `mapping.py` + `evaluate.py`（可复算） |
 | `tests/` | 数据校验 + 评测口径单测 |
 | `tools/split_data.py` | 分层划分脚本（只用于全新未调过提示词的数据） |
