@@ -74,7 +74,12 @@ QLoRA 各版都是 3 epoch 里第 1 轮最好（eval_loss 第 2 轮起上升）�
 `weights/jev-qwen3-0.6b-lora/` —— Qwen3-0.6B LoRA（18MB），对应上面 40% 的结果。
 `adapter_config.json` 的底座已改为规范 repo id `Qwen/Qwen3-0.6B`。
 
-4B 的完整权重（2.3GB）超过 GitHub 单文件限制，没有放这里。要训 4B 用 `train/` 的脚本：
+`weights/jev-qwen3-4b-lora-v3w/` —— **Qwen3-4B QLoRA v3w（最终版，blind 90.8%）**。
+`adapter_model.safetensors`（252 MB，fp32）按 **12 片 × 22 MB** 上传（GitHub API 单文件上限），
+合并方法（`cat` / `copy /b`）、sha256 和推理用法见该目录的 `README.md`。
+底座 `Qwen/Qwen3-4B`，r=32 全线性层，训练用加权 好/差×1.5、一般×0.5。
+
+4B 底座权重（Qwen3-4B，约 8 GB）请从 Qwen 官方/魔搭获取。要训 4B 用 `train/` 的脚本：
 
 ```bash
 python train/train_qlora.py --data data/jev-210-split.jsonl --model Qwen/Qwen3-4B
@@ -95,7 +100,7 @@ python train/train_qlora.py --data data/jev-210-split.jsonl --model Qwen/Qwen3-4
 | `tools/split_data.py` | 分层划分脚本（只用于全新未调过提示词的数据） |
 | `.github/workflows/ci.yml` | CI：pytest + ruff |
 | `train/` | QLoRA 训练/合并脚本 |
-| `weights/` | Qwen3-0.6B LoRA 适配器 |
+| `weights/` | Qwen3-0.6B LoRA 适配器 + Qwen3-4B QLoRA v3w 最终版（12 分片） |
 | `results/baseline.md` | 三版提示词对比与取舍 |
 | `EXPERIENCE.md` | 全部实验记录、失败方案与踩坑 |
 
