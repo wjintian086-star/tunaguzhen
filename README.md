@@ -103,6 +103,7 @@ python train/train_qlora.py --data data/jev-210-split.jsonl --model Qwen/Qwen3-4
 | `weights/` | Qwen3-0.6B LoRA 适配器 + Qwen3-4B QLoRA v3w 最终版（12 分片） |
 | `results/baseline.md` | 三版提示词对比与取舍 |
 | `EXPERIENCE.md` | 全部实验记录、失败方案与踩坑 |
+| `PHONE_TRAINING.md` | 手机端训练实录：步骤、耗时、坑 |
 
 ## 三版提示词为什么都停在 70% 附近
 
