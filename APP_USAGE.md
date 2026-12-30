@@ -120,3 +120,26 @@ llama-server -m qwen3-4b-q4_k_m.gguf \
 - v3w 4B LoRA：dev 72.7%（好 67% / 一般 60% / 差 84%），盲测 90.8%（已作废）
 - 单条推理：约 17 秒（Qwen3-4B Q4_K_M，手机 CPU）
 - 注意：**30 秒内**可以满足，但开 thinking 会超时
+
+## 七、兼容层 jevjudge.py 怎么用
+
+仓库里已经带了兼容层（单文件、只用 Python 标准库）：
+
+```bash
+python tools/jevjudge.py --upstream http://127.0.0.1:8080 --port 8081
+```
+
+需要鉴权时加 `--key sk-xxx`（App 判断层的 Key 也填同一个）。启动后：
+
+```bash
+curl http://127.0.0.1:8081/v1/models
+curl -X POST http://127.0.0.1:8081/v1/systemone -H 'Content-Type: application/json' -d '{
+  "model":"jev-latest","state":"这个需求你今天跟一下",
+  "questions":{"intent":{"type":"choice","instructions":"对方真实意图是什么？",
+    "criteria":{"派活":"对方要我做一件事","问进度":"对方在问进展","闲聊":"聊天"}}}}'
+```
+
+支持的题型：`choice`（选择）、`noul`（是/否，返回 0~1）、`score`（等级）。
+
+注意：兼容层把问题转给通用 LLM 回答，**精度取决于上游模型**。
+意图/风险判断仍推荐专用决策模型 jevos-v5；v3w 适合「好/一般/差」三档道德判定。
