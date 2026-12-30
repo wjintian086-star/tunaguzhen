@@ -3,6 +3,7 @@
 > 把「判断」和「训练」收在一处：jev 判断层的道德判定基准，以及在一台手机上从零试到放弃的模型训练记录。
 
 > 下一步交接说明（目标 85%、错误分析、数据缺口、复现命令）见 **[NEXT_STEPS.md](NEXT_STEPS.md)**。
+> 完整训练复现指南（环境/数据/每版命令/评测/耗时/踩坑）见 **[TRAINING.md](TRAINING.md)**。
 
 ## 这是什么
 
@@ -103,7 +104,6 @@ python train/train_qlora.py --data data/jev-210-split.jsonl --model Qwen/Qwen3-4
 | `weights/` | Qwen3-0.6B LoRA 适配器 + Qwen3-4B QLoRA v3w 最终版（12 分片） |
 | `results/baseline.md` | 三版提示词对比与取舍 |
 | `EXPERIENCE.md` | 全部实验记录、失败方案与踩坑 |
-| `PHONE_TRAINING.md` | 手机端训练实录：步骤、耗时、坑 |
 
 ## 三版提示词为什么都停在 70% 附近
 
